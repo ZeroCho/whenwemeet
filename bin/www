@@ -9,8 +9,9 @@ var mongoClient = require('../mongodb');
 var roomCollection;
 var rooms = {};
 var httpServer = http.createServer(app);
-var io = require('socket.io')(httpServer);
-mongoClient.then(function (db) {
+var io = new (require('socket.io').Server)(httpServer);
+mongoClient.then(function (client) {
+	var db = client.db();
 	roomCollection = db.collection('rooms');
 	io.on('connection', function (socket) {
 		console.log(socket.id + ' user connected');
@@ -53,7 +54,7 @@ mongoClient.then(function (db) {
 		});
 		socket.on('responseArr', function (data) {
 			console.log('socket responseArr ' + data.sid);
-			io.sockets.connected[data.sid].emit('responseArr', data);
+			io.to(data.sid).emit('responseArr', data);
 		});
 		socket.on('ban', function (data) {
 			console.log('socket ban');
@@ -85,7 +86,7 @@ mongoClient.then(function (db) {
 		});
 		socket.on('uptodateArr', function (data) {
 			console.log('socket uptodate Arr ' + data.sid);
-			io.sockets.connected[data.sid].emit('uptodateArr', data);
+			io.to(data.sid).emit('uptodateArr', data);
 		});
 		socket.on('out', function (data) {
 			console.log('socket out');

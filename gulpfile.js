@@ -1,15 +1,16 @@
 var gulp = require('gulp');
-var	minifycss = require('gulp-minify-css');
+var	minifycss = require('gulp-clean-css');
 var	autoprefixer = require('gulp-autoprefixer');
 var	uglify = require('gulp-uglify');
 var	concat = require('gulp-concat');
 var	rename = require('gulp-rename');
-var	watch = require('gulp-watch');
 var	nodemon = require('gulp-nodemon');
 var	livereload = require('gulp-livereload');
 //var compass = require('gulp-compass');
 var	del = require('del');
-var	dusthtml = require('gulp-dust-html');
+var renderView = require('./render-view');
+var fs = require('node:fs/promises');
+var render = require('node:util').promisify(renderView);
 var	plumber = require('gulp-plumber');
 var	path = require('path');
 
@@ -42,31 +43,12 @@ var	dir = {
 	}
 };
 	
-gulp.task('default', ['product']);
-gulp.task('build', ['styles', 'scripts', 'dust']);
-gulp.task('product', ['build', 'serve', 'watch']);
-gulp.task('watch', ['clean'], function () {
+gulp.task('watch', function () {
 	livereload.listen();
-	gulp.watch(dir.js.src, ['scripts'], function (e) {
-		console.log('watch scripts', e, e.path);
-		gulp.src(e.path)
-			.pipe(plumber())
-			.pipe(livereload());
-	});
-	gulp.watch(dir.sass.src, ['styles'], function (e) {
-		console.log('watch sass', e, e.path);
-		gulp.src(e.path)
-			.pipe(plumber())
-			.pipe(livereload());
-	});
-	gulp.watch(dir.dust.src, ['dust'], function (e) {
-		console.log('watch dust', e, e.path);
-	});
-	gulp.watch([dir.dist.css, dir.dist.js], function (event) {
-		gulp.src(event.path)
-			.pipe(plumber())
-			.pipe(livereload());
-	});
+	gulp.watch(dir.js.src, gulp.series('scripts'));
+	gulp.watch(dir.sass.src, gulp.series('styles'));
+	gulp.watch(dir.dust.src, gulp.series('dust'));
+	return gulp.watch([dir.dist.css, dir.dist.js]).on('change', livereload.changed);
 	//gulp.watch(['www/phonegapHandler.js'], function (event) {
 	//	gulp.src(event.path)
 	//		.pipe(plumber())
@@ -74,14 +56,13 @@ gulp.task('watch', ['clean'], function () {
 	//		.pipe(livereload());
 	//});
 });
-gulp.task('serve', ['build'], function () {
+gulp.task('serve:app', function () {
 	return nodemon({
 		script: './bin/www'
 	});
 });
-gulp.task('scripts', ['js:uglify']);
 gulp.task('styles',function () {
-	gulp.src(dir.dist.css)
+	return gulp.src(dir.dist.css)
 		.pipe(plumber())
 	//	.pipe(compass({
 	//		css: dir.js.dest,
@@ -94,12 +75,12 @@ gulp.task('styles',function () {
 		.pipe(rename({suffix: '.min'}))
 		.pipe(gulp.dest(dir.dist.root));
 });
-gulp.task('clean', function () {
-	del([dir.dist.root + 'whenwemeet.min.js', dir.dist.root + 'whenwemeet.js']);
+gulp.task('clean', function (done) {
+	del([dir.dist.root + 'whenwemeet.min.js', dir.dist.root + 'whenwemeet.js'], done);
 });
 
-gulp.task('js:concat', ['styles'], function () {
-	gulp
+gulp.task('js:concat', function () {
+	return gulp
 		.src([
 			'www/js/wwm.js',
 			'www/js/wwm.model.js',
@@ -111,25 +92,25 @@ gulp.task('js:concat', ['styles'], function () {
 		.pipe(gulp.dest(dir.dist.root));
 
 });
-gulp.task('js:uglify', ['js:concat'], function () {
-	gulp.src(dir.dist.root + dir.js.filename)
+gulp.task('js:uglify', function () {
+	return gulp.src(dir.dist.root + dir.js.filename)
 		.pipe(plumber())
 		.pipe(uglify())
 		.pipe(rename({suffix: '.min'}))
 		.pipe(gulp.dest(dir.dist.root));
 });
-gulp.task('dust', function () {
-	gulp.src(dir.dust.src)
-		.pipe(plumber())
-		.pipe(dusthtml({
-			basePath: 'views',
-			whitespace: false,
-			data: {
-				title: '우리언제만나'
-			}
-		}))
-		.pipe(gulp.dest(dir.www.root))
-		.pipe(livereload());
-	//gulp.src('www/wwm.appcache')
-	//	.pipe(gulp.dest(dir.dist.root));
+gulp.task('dust', async function () {
+	for (const file of await fs.readdir('views')) {
+		if (!file.endsWith('.dust') || file.startsWith('_')) continue;
+		const html = await render(file, {title: '우리언제만나'});
+		const target = path.join(dir.www.root, path.basename(file, '.dust') + '.html');
+		await fs.writeFile(target, html);
+		livereload.changed(target);
+	}
 });
+
+gulp.task('scripts', gulp.series('js:concat', 'js:uglify'));
+gulp.task('build', gulp.parallel('styles', 'scripts', 'dust'));
+gulp.task('serve', gulp.series('build', 'serve:app'));
+gulp.task('product', gulp.series('clean', 'build', gulp.parallel('serve:app', 'watch')));
+gulp.task('default', gulp.series('product'));
