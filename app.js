@@ -5,16 +5,12 @@ var favicon = require('serve-favicon');
 var logger = require('morgan');
 var cookieParser = require('cookie-parser');
 var bodyParser = require('body-parser');
-var adaro = require('adaro');
+var renderView = require('./render-view');
 var app = express();
-var options = {
-	helpers: ['dustjs-helpers'],
-	whitespace: true
-};
 // view engine setup
 app.set('env', 'development');
 app.set('views', path.join(__dirname, 'views'));
-app.engine('dust', adaro.dust(options));
+app.engine('dust', renderView);
 app.set('view engine', 'dust');
 app.use(favicon(path.join(__dirname, 'www', 'favicon.ico')));
 app.use(logger('dev'));

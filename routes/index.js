@@ -7,7 +7,8 @@ var errorHandler = function (err) {
 	console.error(err);
 	res.send(err);
 };
-mongoClient.then(function (db) {
+mongoClient.then(function (client) {
+	var db = client.db();
 	var memberCollection, roomCollection;
 	console.log("app:Connected correctly to server");
 	memberCollection = db.collection('members');
